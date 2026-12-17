@@ -1,0 +1,467 @@
+// eFootball ліга: сервер без зовнішніх залежностей (потрібен лише Node.js 18+).
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { promisify } = require("util");
+const scrypt = promisify(crypto.scrypt);
+
+const PORT = process.env.PORT || 3000;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+const DATA_FILE = path.join(DATA_DIR, "data.json");
+const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || "rota378").toLowerCase();
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "rota378";
+const PASSWORD_FROM_ENV = !!process.env.ADMIN_PASSWORD;
+const PUBLIC = path.join(__dirname, "public");
+const SESSION_MS = 30 * 24 * 3600 * 1000;
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const FORMATS = ["league", "groups", "playoff"];
+const GROUP_NAMES = ["A", "B", "C", "D", "E", "F", "G", "H"];
+let db = {
+  players: [],
+  matches: [],
+  users: [],
+  sessions: {},
+  settings: { format: "league", groupCount: 2 },
+  groups: [],
+  bracket: null
+};
+try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, "utf8"))); } catch (e) {}
+
+function save() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = DATA_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
+  fs.renameSync(tmp, DATA_FILE);
+}
+
+function normalize() {
+  if (!Array.isArray(db.players)) db.players = [];
+  if (!Array.isArray(db.matches)) db.matches = [];
+  if (!Array.isArray(db.users)) db.users = [];
+  if (!db.sessions || typeof db.sessions !== "object" || Array.isArray(db.sessions)) db.sessions = {};
+  if (!db.settings || typeof db.settings !== "object") db.settings = {};
+  if (!FORMATS.includes(db.settings.format)) db.settings.format = "league";
+  const gc = Number(db.settings.groupCount);
+  db.settings.groupCount = Number.isInteger(gc) && gc >= 2 && gc <= 8 ? gc : 2;
+  if (!Array.isArray(db.groups)) db.groups = [];
+  if (db.bracket && !Array.isArray(db.bracket.ties)) db.bracket = null;
+  db.matches.forEach(m => { if (!FORMATS.includes(m.format)) m.format = "league"; });
+}
+
+normalize();
+save();
+
+async function hashPassword(pw, salt) {
+  return (await scrypt(pw, salt, 64)).toString("hex");
+}
+async function makeCreds(pw) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  return { salt, hash: await hashPassword(pw, salt) };
+}
+async function checkPassword(user, pw) {
+  const h = Buffer.from(await hashPassword(pw, user.salt), "hex");
+  const want = Buffer.from(user.hash, "hex");
+  return h.length === want.length && crypto.timingSafeEqual(h, want);
+}
+
+// Головний адмін: створюється при першому запуску. Якщо ADMIN_PASSWORD задано змінною середовища,
+// пароль оновлюється при кожному старті.
+async function ensureAdmin() {
+  let u = db.users.find(x => x.username === ADMIN_USERNAME);
+  if (!u) {
+    u = { id: crypto.randomUUID(), username: ADMIN_USERNAME, role: "admin", at: Date.now(), ...(await makeCreds(ADMIN_PASSWORD)) };
+    db.users.push(u); save();
+  } else if (PASSWORD_FROM_ENV && !(await checkPassword(u, ADMIN_PASSWORD))) {
+    Object.assign(u, await makeCreds(ADMIN_PASSWORD), { role: "admin" });
+    db.sessions = Object.fromEntries(Object.entries(db.sessions).filter(([, s]) => s.uid !== u.id));
+    save();
+  }
+}
+
+// Ліміти: кількість запитів за вікно часу з однієї адреси, окремо для кожної дії
+const hits = new Map();
+function limited(bucket, ip, max, windowMs) {
+  const key = bucket + "|" + ip, now = Date.now();
+  const arr = (hits.get(key) || []).filter(t => now - t < windowMs);
+  arr.push(now); hits.set(key, arr);
+  return arr.length > max;
+}
+setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.some(t => now - t < 3600000)) hits.delete(k); }, 600000).unref();
+
+function parseCookies(req) {
+  const out = {};
+  String(req.headers.cookie || "").split(";").forEach(p => { const i = p.indexOf("="); if (i > 0) out[p.slice(0, i).trim()] = p.slice(i + 1).trim(); });
+  return out;
+}
+function currentUser(req) {
+  const tok = parseCookies(req).sid;
+  if (!tok) return null;
+  const hashed = crypto.createHash("sha256").update(tok).digest("hex");
+  const s = db.sessions[hashed];
+  if (!s || Date.now() - s.at > SESSION_MS) return null;
+  return db.users.find(u => u.id === s.uid) || null;
+}
+function publicUser(u) {
+  if (!u) return null;
+  const p = db.players.find(x => x.userId === u.id);
+  return { id: u.id, username: u.username, role: u.role, playerId: p ? p.id : null };
+}
+function pointsTable(playerIds, matchList) {
+  const map = {};
+  playerIds.forEach(id => {
+    const p = db.players.find(x => x.id === id);
+    if (!p) return;
+    map[id] = { id, name: p.name, pts: 0, gd: 0, gf: 0 };
+  });
+  matchList.forEach(m => {
+    const h = map[m.home], a = map[m.away];
+    if (!h || !a) return;
+    h.gf += m.hg; a.gf += m.ag;
+    h.gd += m.hg - m.ag; a.gd += m.ag - m.hg;
+    if (m.hg > m.ag) h.pts += 3;
+    else if (m.hg < m.ag) a.pts += 3;
+    else { h.pts++; a.pts++; }
+  });
+  return Object.values(map).sort((x, y) => (y.pts - x.pts) || (y.gd - x.gd) || (y.gf - x.gf) || x.name.localeCompare(y.name, "uk"));
+}
+
+function nextPow2(n) {
+  let p = 1;
+  while (p < n) p *= 2;
+  return p;
+}
+function maxRound(bracket) {
+  return bracket.ties.reduce((m, t) => Math.max(m, t.round), 0);
+}
+function nextTie(bracket, tie) {
+  return bracket.ties.find(t => t.round === tie.round + 1 && t.index === Math.floor(tie.index / 2)) || null;
+}
+function rebuildAdvancement(bracket) {
+  if (!bracket) return;
+  const top = maxRound(bracket);
+  bracket.ties.forEach(t => {
+    if (t.round > 0) { t.home = null; t.away = null; }
+    if (!t.matchId) t.winner = null;
+  });
+  for (let r = 0; r <= top; r++) {
+    bracket.ties.filter(t => t.round === r).forEach(t => {
+      if (!t.matchId) {
+        if (t.home && !t.away) t.winner = t.home;
+        else if (t.away && !t.home) t.winner = t.away;
+        else t.winner = null;
+      }
+      if (!t.winner) return;
+      const n = nextTie(bracket, t);
+      if (n) n[t.index % 2 === 0 ? "home" : "away"] = t.winner;
+    });
+  }
+}
+function makeBracket(seedIds) {
+  const ids = seedIds.filter((id, i) => id && seedIds.indexOf(id) === i && db.players.some(p => p.id === id));
+  if (ids.length < 2) return { error: "Для плей-оф потрібно щонайменше 2 гравці." };
+  const size = nextPow2(ids.length);
+  const seeded = ids.slice();
+  while (seeded.length < size) seeded.push(null);
+  const slots = [];
+  for (let i = 0; i < size / 2; i++) slots.push(seeded[i], seeded[size - 1 - i]);
+  const rounds = Math.log2(size);
+  const ties = [];
+  for (let r = 0; r < rounds; r++) {
+    const count = size / Math.pow(2, r + 1);
+    for (let i = 0; i < count; i++) {
+      ties.push({
+        id: crypto.randomUUID(),
+        round: r,
+        index: i,
+        home: r === 0 ? slots[i * 2] : null,
+        away: r === 0 ? slots[i * 2 + 1] : null,
+        matchId: null,
+        winner: null
+      });
+    }
+  }
+  const bracket = { size, createdAt: Date.now(), ties };
+  rebuildAdvancement(bracket);
+  return { bracket };
+}
+function publicBracket(bracket) {
+  if (!bracket) return null;
+  return { size: bracket.size, createdAt: bracket.createdAt, ties: bracket.ties };
+}
+function groupOf(playerId) {
+  return db.groups.find(g => g.playerIds.includes(playerId)) || null;
+}
+function placeNewPlayer(id) {
+  if (!db.groups.length) return;
+  if (db.groups.some(g => g.playerIds.includes(id))) return;
+  db.groups[0].playerIds.push(id);
+}
+
+function startSession(req, res, user) {
+  const tok = crypto.randomBytes(32).toString("hex");
+  db.sessions[crypto.createHash("sha256").update(tok).digest("hex")] = { uid: user.id, at: Date.now() };
+  // прибрати прострочені сесії
+  for (const k of Object.keys(db.sessions)) if (Date.now() - db.sessions[k].at > SESSION_MS) delete db.sessions[k];
+  save();
+  const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+  return "sid=" + tok + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=" + (SESSION_MS / 1000) + secure;
+}
+
+function send(res, code, body, type, headers) {
+  res.writeHead(code, Object.assign({ "Content-Type": type || "application/json; charset=utf-8", "Cache-Control": "no-store" }, headers || {}));
+  res.end(typeof body === "string" ? body : JSON.stringify(body));
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", c => { data += c; if (data.length > 200000) { reject(new Error("big")); req.destroy(); } });
+    req.on("end", () => { try { resolve(JSON.parse(data || "{}")); } catch (e) { reject(e); } });
+  });
+}
+const clean = s => String(s || "").trim().replace(/\s+/g, " ");
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon" };
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x");
+  const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+
+  if (url.pathname.startsWith("/api/")) {
+    try {
+      const me = currentUser(req);
+      const route = req.method + " " + url.pathname;
+
+      if (route === "GET /api/state") {
+        return send(res, 200, {
+          players: db.players.map(p => ({ id: p.id, name: p.name, at: p.at })),
+          matches: db.matches,
+          groups: db.groups,
+          bracket: publicBracket(db.bracket),
+          settings: { format: db.settings.format, groupCount: db.settings.groupCount },
+          me: publicUser(me)
+        });
+      }
+
+      if (route === "POST /api/format") {
+        if (!me || me.role !== "admin") return send(res, 403, { error: "Формат турніру змінює лише головний адмін." });
+        const b = await readBody(req);
+        if (!FORMATS.includes(b.format)) return send(res, 400, { error: "Невідомий формат." });
+        db.settings.format = b.format;
+        if (b.format === "groups" && db.groups.length === 0 && db.players.length) {
+          const count = db.settings.groupCount;
+          const groups = [];
+          for (let i = 0; i < count; i++) groups.push({ id: crypto.randomUUID(), name: "Група " + GROUP_NAMES[i], playerIds: [] });
+          db.players.forEach((p, i) => groups[i % count].playerIds.push(p.id));
+          db.groups = groups;
+        }
+        save();
+        return send(res, 200, { settings: db.settings, groups: db.groups });
+      }
+
+      if (route === "POST /api/groups") {
+        if (!me || me.role !== "admin") return send(res, 403, { error: "Групи змінює лише головний адмін." });
+        const b = await readBody(req);
+        const count = Number(b.count);
+        if (!Number.isInteger(count) || count < 2 || count > 8) return send(res, 400, { error: "Кількість груп: від 2 до 8." });
+        const assignments = b.assignments && typeof b.assignments === "object" ? b.assignments : {};
+        const groups = [];
+        for (let i = 0; i < count; i++) {
+          const prev = db.groups[i];
+          groups.push({ id: prev && prev.id ? prev.id : crypto.randomUUID(), name: "Група " + GROUP_NAMES[i], playerIds: [] });
+        }
+        db.players.forEach(p => {
+          let idx = Number(assignments[p.id]);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= count) idx = 0;
+          groups[idx].playerIds.push(p.id);
+        });
+        db.groups = groups;
+        db.settings.groupCount = count;
+        save();
+        return send(res, 200, { groups, settings: db.settings });
+      }
+
+      if (route === "POST /api/bracket") {
+        if (!me || me.role !== "admin") return send(res, 403, { error: "Сітку збирає лише головний адмін." });
+        const b = await readBody(req);
+        if (db.bracket && db.bracket.ties.some(t => t.matchId) && !b.force) {
+          return send(res, 409, { error: "У сітці вже є результати. Підтвердіть перезбірку — зіграні матчі залишаться в історії." });
+        }
+        let seeds = [];
+        if (b.source === "groups") {
+          const per = Number(b.perGroup) === 1 ? 1 : 2;
+          if (!db.groups.length) return send(res, 400, { error: "Спочатку зберіть групи." });
+          db.groups.forEach(g => {
+            const rows = pointsTable(g.playerIds, db.matches.filter(m => m.format === "groups" && m.groupId === g.id));
+            rows.slice(0, per).forEach(r => seeds.push(r.id));
+          });
+        } else {
+          const rows = pointsTable(db.players.map(p => p.id), db.matches.filter(m => m.format === "league"));
+          seeds = rows.map(r => r.id);
+        }
+        const made = makeBracket(seeds);
+        if (made.error) return send(res, 400, { error: made.error });
+        db.bracket = made.bracket;
+        db.settings.format = "playoff";
+        save();
+        return send(res, 200, { bracket: publicBracket(db.bracket), settings: db.settings });
+      }
+
+      if (route === "POST /api/register") {
+        if (limited("reg", ip, 5, 3600000)) return send(res, 429, { error: "Забагато реєстрацій з вашої адреси. Спробуйте пізніше." });
+        const b = await readBody(req);
+        const username = clean(b.username).replace(/^@/, "").toLowerCase();
+        const password = String(b.password || "");
+        if (!/^[a-z0-9_.-]{3,20}$/.test(username)) return send(res, 400, { error: "Нікнейм: 3–20 символів, латиниця, цифри та _ . -" });
+        if (password.length < 6 || password.length > 100) return send(res, 400, { error: "Пароль має містити щонайменше 6 символів." });
+        if (db.users.some(u => u.username === username) || db.players.some(p => p.name.toLowerCase() === username)) return send(res, 409, { error: "Цей нікнейм уже зайнятий." });
+        if (db.users.length >= 500) return send(res, 400, { error: "Досягнуто ліміт користувачів." });
+        const user = { id: crypto.randomUUID(), username, role: "player", at: Date.now(), ...(await makeCreds(password)) };
+        db.users.push(user);
+        const playerId = crypto.randomUUID();
+        db.players.push({ id: playerId, name: username, userId: user.id, at: Date.now() });
+        placeNewPlayer(playerId);
+        const cookie = startSession(req, res, user);
+        return send(res, 201, { me: publicUser(user) }, null, { "Set-Cookie": cookie });
+      }
+
+      if (route === "POST /api/login") {
+        if (limited("login", ip, 10, 60000)) return send(res, 429, { error: "Забагато спроб входу. Зачекайте хвилину." });
+        const b = await readBody(req);
+        const username = clean(b.username).replace(/^@/, "").toLowerCase();
+        const user = db.users.find(u => u.username === username);
+        if (!user || !(await checkPassword(user, String(b.password || "")))) return send(res, 401, { error: "Невірний нікнейм або пароль." });
+        const cookie = startSession(req, res, user);
+        return send(res, 200, { me: publicUser(user) }, null, { "Set-Cookie": cookie });
+      }
+
+      if (route === "POST /api/logout") {
+        const tok = parseCookies(req).sid;
+        if (tok) { delete db.sessions[crypto.createHash("sha256").update(tok).digest("hex")]; save(); }
+        return send(res, 200, { ok: true }, null, { "Set-Cookie": "sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0" });
+      }
+
+      // Далі потрібен вхід
+      if (!me) return send(res, 401, { error: "Увійдіть або зареєструйтесь." });
+      const isAdmin = me.role === "admin";
+
+      if (route === "POST /api/players") {
+        if (!isAdmin) return send(res, 403, { error: "Додавати гравців без акаунта може лише адмін." });
+        const b = await readBody(req);
+        const name = clean(b.name).slice(0, 24);
+        if (!name) return send(res, 400, { error: "Введіть нікнейм." });
+        if (db.players.some(p => p.name.toLowerCase() === name.toLowerCase())) return send(res, 409, { error: "Такий гравець уже є." });
+        if (db.players.length >= 500) return send(res, 400, { error: "Забагато гравців." });
+        const p = { id: crypto.randomUUID(), name, at: Date.now() };
+        db.players.push(p);
+        placeNewPlayer(p.id);
+        save();
+        return send(res, 201, p);
+      }
+
+      if (route === "POST /api/matches") {
+        if (limited("match", ip, 40, 60000)) return send(res, 429, { error: "Забагато запитів. Зачекайте хвилину." });
+        const b = await readBody(req);
+        const hg = Number(b.hg), ag = Number(b.ag);
+        const ok = Number.isInteger(hg) && Number.isInteger(ag) && hg >= 0 && ag >= 0 && hg <= 99 && ag <= 99;
+        if (!ok) return send(res, 400, { error: "Рахунок: цілі числа від 0 до 99." });
+        if (b.home === b.away) return send(res, 400, { error: "Гравець не може грати сам із собою." });
+        const has = id => db.players.some(p => p.id === id);
+        if (!has(b.home) || !has(b.away)) return send(res, 400, { error: "Невідомий гравець." });
+        const mine = db.players.find(p => p.userId === me.id);
+        if (!isAdmin && (!mine || (b.home !== mine.id && b.away !== mine.id))) return send(res, 403, { error: "Можна вносити лише матчі, в яких ви самі грали." });
+        const format = db.settings.format;
+        const m = { id: crypto.randomUUID(), home: b.home, away: b.away, hg, ag, at: Date.now(), by: me.id, format, groupId: null, tieId: null, winner: null };
+        if (format === "groups") {
+          const gh = groupOf(b.home), ga = groupOf(b.away);
+          if (!gh || !ga || gh.id !== ga.id) return send(res, 400, { error: "У груповому етапі обидва гравці мають бути в одній групі." });
+          m.groupId = gh.id;
+        }
+        if (format === "playoff") {
+          if (!db.bracket) return send(res, 400, { error: "Спочатку зберіть сітку плей-оф." });
+          const tie = db.bracket.ties.find(t => t.id === b.tieId);
+          if (!tie) return send(res, 400, { error: "Оберіть пару з сітки." });
+          if (tie.matchId) return send(res, 400, { error: "Ця пара вже зіграна." });
+          if (!tie.home || !tie.away) return send(res, 400, { error: "У цій парі ще немає двох гравців." });
+          const pair = [tie.home, tie.away];
+          if (!pair.includes(b.home) || !pair.includes(b.away)) return send(res, 400, { error: "Рахунок має бути саме для обраної пари." });
+          let winner = null;
+          if (hg > ag) winner = b.home;
+          else if (hg < ag) winner = b.away;
+          else winner = b.winner;
+          if (!pair.includes(winner)) return send(res, 400, { error: "Нічия: вкажіть, хто пройшов далі." });
+          m.tieId = tie.id;
+          m.winner = winner;
+          tie.matchId = m.id;
+          tie.winner = winner;
+          rebuildAdvancement(db.bracket);
+        }
+        db.matches.push(m); save();
+        return send(res, 201, m);
+      }
+
+      let m;
+      if (req.method === "DELETE" && (m = url.pathname.match(/^\/api\/(matches|players)\/([\w-]+)$/))) {
+        const [, kind, id] = m;
+        if (kind === "matches") {
+          const match = db.matches.find(x => x.id === id);
+          if (!match) return send(res, 404, { error: "Не знайдено" });
+          if (!isAdmin && match.by !== me.id) return send(res, 403, { error: "Видаляти можна лише свої матчі." });
+          if (match.format === "playoff" && match.tieId && db.bracket) {
+            const tie = db.bracket.ties.find(t => t.id === match.tieId);
+            if (tie) {
+              const later = nextTie(db.bracket, tie);
+              if (later && later.matchId) return send(res, 400, { error: "Спочатку видаліть матч наступного раунду." });
+              tie.matchId = null;
+              tie.winner = null;
+              rebuildAdvancement(db.bracket);
+            }
+          }
+          db.matches = db.matches.filter(x => x.id !== id);
+        } else {
+          if (!isAdmin) return send(res, 403, { error: "Лише адмін." });
+          const pl = db.players.find(x => x.id === id);
+          if (!pl) return send(res, 404, { error: "Не знайдено" });
+          if (db.matches.some(x => x.home === id || x.away === id)) return send(res, 400, { error: "Спершу видаліть матчі цього гравця." });
+          db.groups.forEach(g => { g.playerIds = g.playerIds.filter(pid => pid !== id); });
+          if (db.bracket) {
+            db.bracket.ties.forEach(t => {
+              if (t.home === id) t.home = null;
+              if (t.away === id) t.away = null;
+              if (t.winner === id) { t.winner = null; t.matchId = null; }
+            });
+            rebuildAdvancement(db.bracket);
+          }
+          db.players = db.players.filter(x => x.id !== id);
+          if (pl.userId) {
+            db.users = db.users.filter(u => u.id !== pl.userId || u.role === "admin");
+            db.sessions = Object.fromEntries(Object.entries(db.sessions).filter(([, s]) => s.uid !== pl.userId));
+          }
+        }
+        save();
+        return send(res, 200, { ok: true });
+      }
+      return send(res, 404, { error: "Не знайдено" });
+    } catch (e) {
+      return send(res, 400, { error: "Некоректний запит" });
+    }
+  }
+
+  // Статичні файли
+  let file = url.pathname === "/" ? "/index.html" : url.pathname;
+  const full = path.normalize(path.join(PUBLIC, file));
+  if (!full.startsWith(PUBLIC)) return send(res, 403, "Forbidden", "text/plain");
+  fs.readFile(full, (err, buf) => {
+    if (err) return send(res, 404, "Не знайдено", "text/plain; charset=utf-8");
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(full)] || "application/octet-stream" });
+    res.end(buf);
+  });
+});
+
+ensureAdmin().then(() => {
+  server.listen(PORT, () => {
+    console.log("eFootball ліга працює на порту " + PORT);
+    if (!PASSWORD_FROM_ENV) console.log("УВАГА: пароль адміна за замовчуванням. Задайте ADMIN_PASSWORD у змінних середовища.");
+  });
+});
