@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>eFootball ліга</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+html{color-scheme:light}
+.admin{margin-top:28px;font-size:.8rem;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.admin input{max-width:200px;min-height:34px;padding:5px 8px}
+.admin button{min-height:34px;padding:4px 12px;font-size:.8rem}
+
+/* Layout: scoreboard header, wide standings table on the left, result form and match log on the right; stacks on phones. */
+:root{
+  --bg:#eef1ec; --surface:#ffffff; --surface-2:#e4e9e2; --fg:#122019; --muted:#5b6a60; --line:#d3dbd2;
+  --accent:#0b7a4b; --accent-fg:#ffffff; --lead:#e3f3ea;
+  --win:#0b7a4b; --draw:#8a6d12; --loss:#b3362b;
+  --font-display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  --font-body:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d1511; --surface:#141f19; --surface-2:#1c2a22; --fg:#e8efe9; --muted:#97a89c; --line:#27382d;
+    --accent:#3fcf8e; --accent-fg:#06180f; --lead:#173324;
+    --win:#3fcf8e; --draw:#d9b44a; --loss:#ff7a6b; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d1511; --surface:#141f19; --surface-2:#1c2a22; --fg:#e8efe9; --muted:#97a89c; --line:#27382d;
+  --accent:#3fcf8e; --accent-fg:#06180f; --lead:#173324;
+  --win:#3fcf8e; --draw:#d9b44a; --loss:#ff7a6b; color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.45;margin:0}
+.wrap{max-width:1120px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;margin-bottom:20px}
+h1{font-family:var(--font-display);font-weight:700;font-size:clamp(2.2rem,6vw,3.4rem);line-height:.95;margin:0;letter-spacing:.01em;text-transform:uppercase;text-wrap:balance}
+h2{font-family:var(--font-display);font-weight:600;font-size:1.35rem;letter-spacing:.04em;text-transform:uppercase;margin:0 0 12px}
+.meta{display:flex;gap:20px;color:var(--muted);font-size:.85rem}
+.meta b{display:block;font-family:var(--font-display);font-size:1.7rem;line-height:1;color:var(--fg);font-variant-numeric:tabular-nums}
+.status{font-size:.82rem;color:var(--muted);min-height:1.2em;margin:-8px 0 14px}
+.hint{background:var(--surface-2);border-radius:8px;padding:10px 14px;font-size:.85rem;color:var(--muted);margin-bottom:16px}
+.grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:28px;align-items:start}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px}
+.col{display:flex;flex-direction:column;gap:20px;min-width:0}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:540px;font-variant-numeric:tabular-nums}
+th{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;text-align:center;padding:6px 6px;border-bottom:1px solid var(--line)}
+td{padding:9px 6px;text-align:center;border-bottom:1px solid var(--line)}
+th.l,td.l{text-align:left}
+td.pos{width:32px;color:var(--muted);font-weight:600}
+td.name{font-weight:600;text-align:left}
+td.pts{font-family:var(--font-display);font-size:1.35rem;font-weight:700}
+tr.lead td{background:var(--lead)}
+tr.lead td.pos{color:var(--accent)}
+tbody tr:last-child td{border-bottom:0}
+.form{display:flex;gap:4px}
+.dot{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font-size:.62rem;font-weight:700;color:var(--bg)}
+.dot.W{background:var(--win)}.dot.D{background:var(--draw)}.dot.L{background:var(--loss)}
+.empty{color:var(--muted);padding:18px 4px;text-align:center}
+label{display:block;font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px;font-weight:600}
+select,input[type=text],input[type=password],input[type=number]{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:42px}
+select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:end}
+.score input{font-family:var(--font-display);font-size:1.8rem;font-weight:700;text-align:center;padding:4px}
+.score .sep{font-family:var(--font-display);font-size:1.8rem;padding-bottom:8px;color:var(--muted)}
+.row{display:flex;flex-direction:column;gap:12px}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);padding:9px 14px;min-height:42px;font-weight:600}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+button.ghost{background:transparent;border-color:transparent;color:var(--muted);min-height:30px;padding:4px 8px;font-size:.78rem;font-weight:500}
+button.ghost:hover{color:var(--loss)}
+button:disabled{opacity:.5;cursor:default}
+.err{color:var(--loss);font-size:.85rem;min-height:1.2em}
+.add-player{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+ul{list-style:none;margin:0;padding:0}
+.match{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.match:last-child{border-bottom:0}
+.teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;font-weight:600}
+.teams .h{text-align:right;overflow-wrap:anywhere}.teams .a{overflow-wrap:anywhere}
+.teams .sc{font-family:var(--font-display);font-size:1.4rem;font-variant-numeric:tabular-nums;background:var(--surface-2);border-radius:6px;padding:0 10px}
+.when{grid-column:1;font-size:.76rem;color:var(--muted)}
+.match button{grid-column:2;grid-row:1 / span 2;align-self:center}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:14px}
+.tab{background:transparent;border-color:var(--line);color:var(--muted)}
+.tab.on{background:var(--surface-2);color:var(--fg);border-color:var(--accent)}
+.me{font-weight:600;margin-bottom:10px;overflow-wrap:anywhere}
+.me small{display:block;color:var(--muted);font-weight:400;margin-top:2px}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>eFootball ліга</h1>
+    <div class="meta">
+      <div><b id="n-players">0</b>гравців</div>
+      <div><b id="n-matches">0</b>матчів</div>
+    </div>
+  </header>
+  <div class="status" id="status" role="status">Підключення до даних…</div>
+  
+  <div class="grid">
+    <section class="col">
+      <div class="panel">
+        <h2>Турнірна таблиця</h2>
+        <div class="scroll">
+          <table aria-label="Турнірна таблиця">
+            <thead><tr>
+              <th>#</th><th class="l">Гравець</th><th title="Матчі">М</th><th title="Перемоги">В</th><th title="Нічиї">Н</th><th title="Поразки">П</th><th title="М'ячі забито—пропущено">М'ячі</th><th title="Різниця м'ячів">+/−</th><th title="Очки">О</th><th>Форма</th>
+            </tr></thead>
+            <tbody id="standings"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="standings-empty">Поки немає гравців. Зареєструйтесь праворуч, щоб потрапити в таблицю.</div>
+      </div>
+    </section>
+
+    <aside class="col">
+      <div class="panel" id="auth-panel">
+        <div id="auth-out">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab on" id="tab-login" role="tab">Вхід</button>
+            <button type="button" class="tab" id="tab-reg" role="tab">Реєстрація</button>
+          </div>
+          <form class="row" id="auth-form" novalidate>
+            <div><label for="au">Нікнейм</label><input id="au" type="text" maxlength="20" autocomplete="username" autocapitalize="none" placeholder="наприклад, rota378"></div>
+            <div><label for="ap">Пароль</label><input id="ap" type="password" maxlength="100" autocomplete="current-password" placeholder="щонайменше 6 символів"></div>
+            <div class="err" id="auth-err" role="alert"></div>
+            <button class="primary" type="submit" id="asubmit">Увійти</button>
+          </form>
+        </div>
+        <div id="auth-in" hidden>
+          <div class="me" id="me-line"></div>
+          <button type="button" id="logout">Вийти</button>
+        </div>
+      </div>
+
+      <div class="panel" id="match-panel">
+        <h2>Внести результат</h2>
+        <div class="empty" id="need-login">Увійдіть або зареєструйтесь, щоб вносити результати.</div>
+        <form class="row" id="match-form" novalidate hidden>
+          <div class="vs">
+            <div><label for="home" id="home-label">Господар</label><select id="home"></select></div>
+            <div><label for="away" id="away-label">Гість</label><select id="away"></select></div>
+          </div>
+          <div class="score">
+            <div><label for="hg">Голи</label><input id="hg" type="number" inputmode="numeric" min="0" max="99" step="1" placeholder="0"></div>
+            <div class="sep">:</div>
+            <div><label for="ag">Голи</label><input id="ag" type="number" inputmode="numeric" min="0" max="99" step="1" placeholder="0"></div>
+          </div>
+          <div class="err" id="form-err" role="alert"></div>
+          <button class="primary" type="submit" id="save">Зберегти результат</button>
+        </form>
+        <form class="add-player" id="player-form" novalidate hidden>
+          <div><label for="pname">Додати гравця без акаунта (адмін)</label><input id="pname" type="text" maxlength="24" placeholder="Нікнейм"></div>
+          <button type="submit" style="align-self:end" id="padd">Додати</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>Останні матчі</h2>
+        <ul id="matches"></ul>
+        <div class="empty" id="matches-empty">Матчів ще немає. Перший результат з'явиться тут.</div>
+      </div>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+  var $ = function(id){return document.getElementById(id)};
+  var players = [], matches = [], me = null, mode = "login";
+
+  function toast(msg){
+    var t = $("toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toast._t); toast._t = setTimeout(function(){t.classList.remove("show")}, 2400);
+  }
+  function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
+  function nameOf(id){ for(var i=0;i<players.length;i++) if(players[i].id===id) return players[i].name; return null; }
+  function isAdmin(){ return !!me && me.role==="admin"; }
+
+  function api(method, url, body){
+    return fetch(url, {method:method, headers:{"Content-Type":"application/json"}, body: body ? JSON.stringify(body) : undefined}).then(function(r){
+      return r.json().catch(function(){return {}}).then(function(j){ if(!r.ok){ var e = new Error(j.error || "Помилка"); e.status = r.status; throw e; } return j; });
+    });
+  }
+
+  function computeStandings(){
+    var map = {};
+    players.forEach(function(p){ map[p.id] = {id:p.id, name:p.name, p:0, w:0, d:0, l:0, gf:0, ga:0, pts:0, form:[]}; });
+    matches.slice().sort(function(a,b){return a.at-b.at}).forEach(function(m){
+      var h = map[m.home], a = map[m.away]; if(!h || !a) return;
+      h.p++; a.p++; h.gf+=m.hg; h.ga+=m.ag; a.gf+=m.ag; a.ga+=m.hg;
+      if(m.hg>m.ag){h.w++;a.l++;h.pts+=3;h.form.push("W");a.form.push("L")}
+      else if(m.hg<m.ag){a.w++;h.l++;a.pts+=3;a.form.push("W");h.form.push("L")}
+      else{h.d++;a.d++;h.pts++;a.pts++;h.form.push("D");a.form.push("D")}
+    });
+    var rows = Object.keys(map).map(function(k){return map[k]});
+    rows.sort(function(x,y){ return (y.pts-x.pts) || ((y.gf-y.ga)-(x.gf-x.ga)) || (y.gf-x.gf) || x.name.localeCompare(y.name,"uk"); });
+    return rows;
+  }
+  var LETTER = {W:"В", D:"Н", L:"П"};
+  function renderStandings(){
+    var body = $("standings"); body.textContent = "";
+    var rows = computeStandings();
+    $("standings-empty").hidden = rows.length > 0;
+    rows.forEach(function(r, i){
+      var tr = el("tr", i===0 && r.p>0 ? "lead" : "");
+      tr.appendChild(el("td","pos",String(i+1)));
+      var nm = el("td","name",r.name);
+      if(me && me.playerId===r.id){ nm.appendChild(el("small","", " (ви)")); nm.lastChild.style.color="var(--muted)"; nm.lastChild.style.fontWeight="400"; }
+      if(isAdmin() && r.p===0){
+        var x = el("button","ghost","×"); x.type="button"; x.title="Видалити гравця";
+        x.addEventListener("click", function(){ api("DELETE","/api/players/"+r.id).then(refresh).catch(function(e){toast(e.message)}); });
+        nm.appendChild(x);
+      }
+      tr.appendChild(nm);
+      [r.p,r.w,r.d,r.l].forEach(function(v){tr.appendChild(el("td","",String(v)))});
+      tr.appendChild(el("td","",r.gf+":"+r.ga));
+      var gd = r.gf-r.ga;
+      tr.appendChild(el("td","",(gd>0?"+":gd<0?"−":"")+Math.abs(gd)));
+      tr.appendChild(el("td","pts",String(r.pts)));
+      var f = el("td"); var box = el("div","form");
+      r.form.slice(-5).forEach(function(x){ var d = el("span","dot "+x,LETTER[x]); d.title = {W:"Перемога",D:"Нічия",L:"Поразка"}[x]; box.appendChild(d); });
+      f.appendChild(box); tr.appendChild(f);
+      body.appendChild(tr);
+    });
+    $("n-players").textContent = players.length;
+    $("n-matches").textContent = matches.length;
+  }
+
+  var armed = null;
+  function fmtDate(ms){ try{ return new Date(ms).toLocaleString("uk-UA",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}); }catch(e){ return ""; } }
+  function renderMatches(){
+    var ul = $("matches"); ul.textContent = "";
+    var list = matches.slice().sort(function(a,b){return b.at-a.at}).slice(0,30);
+    $("matches-empty").hidden = list.length > 0;
+    list.forEach(function(m){
+      var h = nameOf(m.home), a = nameOf(m.away); if(h==null || a==null) return;
+      var li = el("li","match");
+      var t = el("div","teams");
+      t.appendChild(el("span","h",h)); t.appendChild(el("span","sc",m.hg+":"+m.ag)); t.appendChild(el("span","a",a));
+      li.appendChild(t);
+      if(me && (isAdmin() || m.by===me.id)){
+        var b = el("button","ghost","Видалити"); b.type = "button";
+        b.addEventListener("click", function(){
+          if(armed !== m.id){ armed = m.id; b.textContent = "Точно?"; setTimeout(function(){ if(armed===m.id){armed=null; b.textContent="Видалити";} },3000); return; }
+          armed = null; b.disabled = true;
+          api("DELETE","/api/matches/"+m.id).then(function(){toast("Матч видалено"); refresh();}).catch(function(e){b.disabled=false;toast(e.message)});
+        });
+        li.appendChild(b);
+      }
+      li.appendChild(el("div","when",fmtDate(m.at)));
+      ul.appendChild(li);
+    });
+  }
+
+  function fillSelect(sel, skipId){
+    var cur = sel.value; sel.textContent = "";
+    var ph = el("option","","Оберіть гравця"); ph.value = ""; sel.appendChild(ph);
+    players.slice().sort(function(a,b){return a.name.localeCompare(b.name,"uk")}).forEach(function(p){
+      if(p.id===skipId) return;
+      var o = el("option","",p.name); o.value = p.id; sel.appendChild(o);
+    });
+    if(cur && nameOf(cur)!=null && cur!==skipId) sel.value = cur;
+  }
+  function renderForms(){
+    var logged = !!me;
+    $("need-login").hidden = logged;
+    $("match-form").hidden = !logged;
+    $("player-form").hidden = !isAdmin();
+    if(!logged) return;
+    var playerMode = !isAdmin() && me.playerId;
+    if(playerMode){
+      fillSelect($("home")); $("home").value = me.playerId; $("home").disabled = true;
+      fillSelect($("away"), me.playerId);
+      $("home-label").textContent = "Ви"; $("away-label").textContent = "Суперник";
+    } else {
+      $("home").disabled = false;
+      fillSelect($("home")); fillSelect($("away"));
+      $("home-label").textContent = "Господар"; $("away-label").textContent = "Гість";
+    }
+  }
+  function renderAuth(){
+    $("auth-out").hidden = !!me; $("auth-in").hidden = !me;
+    if(me){
+      var line = $("me-line"); line.textContent = "@"+me.username;
+      line.appendChild(el("small","", isAdmin() ? "Головний адмін: можна видаляти будь-які матчі й гравців" : "Ваш акаунт у лізі"));
+    }
+  }
+  function renderAll(){ renderAuth(); renderStandings(); renderMatches(); renderForms(); }
+
+  var last = "";
+  function refresh(){
+    return fetch("/api/state",{cache:"no-store"}).then(function(r){return r.json()}).then(function(s){
+      $("status").textContent = "";
+      var key = JSON.stringify(s);
+      if(key === last) return; last = key;
+      players = s.players || []; matches = s.matches || []; me = s.me || null;
+      renderAll();
+    }).catch(function(){ $("status").textContent = "Немає зв'язку із сервером. Дані можуть бути застарілими."; });
+  }
+
+  /* --- auth --- */
+  function setMode(m){
+    mode = m;
+    $("tab-login").classList.toggle("on", m==="login"); $("tab-reg").classList.toggle("on", m==="reg");
+    $("asubmit").textContent = m==="login" ? "Увійти" : "Створити акаунт";
+    $("ap").autocomplete = m==="login" ? "current-password" : "new-password";
+    $("auth-err").textContent = "";
+  }
+  $("tab-login").addEventListener("click", function(){ setMode("login"); });
+  $("tab-reg").addEventListener("click", function(){ setMode("reg"); });
+  $("auth-form").addEventListener("submit", function(e){
+    e.preventDefault();
+    var err = $("auth-err"); err.textContent = "";
+    var u = $("au").value.trim(), pw = $("ap").value;
+    if(!u || !pw){ err.textContent = "Введіть нікнейм і пароль."; return; }
+    var btn = $("asubmit"); btn.disabled = true;
+    api("POST", mode==="login" ? "/api/login" : "/api/register", {username:u, password:pw})
+      .then(function(){ $("ap").value = ""; last = ""; toast(mode==="login" ? "Ви увійшли" : "Акаунт створено"); return refresh(); })
+      .catch(function(e){ err.textContent = e.message; })
+      .then(function(){ btn.disabled = false; });
+  });
+  $("logout").addEventListener("click", function(){
+    api("POST","/api/logout").then(function(){ last = ""; return refresh(); });
+  });
+
+  /* --- forms --- */
+  $("match-form").addEventListener("submit", function(e){
+    e.preventDefault();
+    var err = $("form-err"); err.textContent = "";
+    var home = $("home").value, away = $("away").value;
+    var hgRaw = $("hg").value.trim(), agRaw = $("ag").value.trim();
+    if(!home || !away){ err.textContent = "Оберіть обох гравців."; return; }
+    if(home === away){ err.textContent = "Гравець не може грати сам із собою."; return; }
+    var hg = Number(hgRaw), ag = Number(agRaw);
+    if(hgRaw==="" || agRaw==="" || !Number.isInteger(hg) || !Number.isInteger(ag) || hg<0 || ag<0 || hg>99 || ag>99){ err.textContent = "Введіть рахунок цілими числами від 0 до 99."; return; }
+    var btn = $("save"); btn.disabled = true;
+    api("POST","/api/matches",{home:home,away:away,hg:hg,ag:ag})
+      .then(function(){ $("hg").value=""; $("ag").value=""; toast(nameOf(home)+" "+hg+":"+ag+" "+nameOf(away)+" збережено"); return refresh(); })
+      .catch(function(e){ err.textContent = e.message; if(e.status===401){ last=""; refresh(); } })
+      .then(function(){ btn.disabled = false; });
+  });
+  $("player-form").addEventListener("submit", function(e){
+    e.preventDefault();
+    var inp = $("pname"), name = inp.value.trim();
+    if(!name) return;
+    var btn = $("padd"); btn.disabled = true;
+    api("POST","/api/players",{name:name})
+      .then(function(){ inp.value=""; toast("Гравця «"+name+"» додано"); return refresh(); })
+      .catch(function(e){ toast(e.message); })
+      .then(function(){ btn.disabled = false; });
+  });
+
+  refresh();
+  setInterval(function(){ if(!document.hidden) refresh(); }, 10000);
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden) refresh(); });
+})();
+</script>
+</body></html>
