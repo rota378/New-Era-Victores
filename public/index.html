@@ -88,6 +88,41 @@ ul{list-style:none;margin:0;padding:0}
 .tab.on{background:var(--surface-2);color:var(--fg);border-color:var(--accent)}
 .me{font-weight:600;margin-bottom:10px;overflow-wrap:anywhere}
 .me small{display:block;color:var(--muted);font-weight:400;margin-top:2px}
+.badge{display:inline-block;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--surface-2);color:var(--muted);margin-right:6px}
+.badge.on{background:var(--lead);color:var(--accent)}
+.thead{margin-bottom:14px}
+.thead h2{font-size:1.9rem;margin:0 0 6px;line-height:1}
+.banner{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;background:var(--surface-2);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:.9rem}
+.champ{font-family:var(--font-display);font-size:1.5rem;font-weight:700;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+.groups-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
+.groups-grid .panel table{min-width:0}
+.groups-grid .scroll{overflow-x:auto}
+.bracket{display:flex;gap:22px;align-items:stretch;min-width:min-content}
+.round{display:flex;flex-direction:column;justify-content:space-around;gap:12px;min-width:210px}
+.round h3{margin:0;font-family:var(--font-display);font-size:1rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.tie{border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:hidden}
+.side{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:7px 10px;align-items:center}
+.side+.side{border-top:1px solid var(--line)}
+.side .n{overflow-wrap:anywhere}
+.side .sc{font-variant-numeric:tabular-nums;font-weight:600;color:var(--muted)}
+.side.win{background:var(--lead)}
+.side.win .n{font-weight:700}
+.side.win .sc{color:var(--accent)}
+.side.wait .n{color:var(--muted);font-style:italic}
+.tie .note{padding:4px 10px;font-size:.72rem;color:var(--muted);border-top:1px solid var(--line)}
+.plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:4px 10px;max-height:180px;overflow-y:auto;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.plist label{display:flex;gap:6px;align-items:center;margin:0;text-transform:none;letter-spacing:0;font-size:.88rem;color:var(--fg);font-weight:500}
+.plist input{width:auto;min-height:0}
+.mini{display:flex;gap:6px;margin-top:4px}
+.manage{display:flex;flex-direction:column;gap:10px}
+.manage p{margin:0;color:var(--muted);font-size:.88rem}
+.arch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.arch:last-child{border-bottom:0}
+.arch .t{font-weight:600;overflow-wrap:anywhere}
+.arch .s{grid-column:1;font-size:.8rem;color:var(--muted)}
+.arch button{grid-row:1 / span 2;grid-column:2}
+.tag{font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-left:6px;font-weight:600}
+.pairline{font-weight:600;padding:8px 10px;background:var(--surface-2);border-radius:8px;overflow-wrap:anywhere}
 </style>
 
 <div class="wrap">
@@ -98,21 +133,18 @@ ul{list-style:none;margin:0;padding:0}
       <div><b id="n-matches">0</b>матчів</div>
     </div>
   </header>
-  <div class="status" id="status" role="status">Підключення до даних…</div>
-  
+  <div class="status" id="status" role="status"></div>
+
   <div class="grid">
     <section class="col">
-      <div class="panel">
-        <h2>Турнірна таблиця</h2>
-        <div class="scroll">
-          <table aria-label="Турнірна таблиця">
-            <thead><tr>
-              <th>#</th><th class="l">Гравець</th><th title="Матчі">М</th><th title="Перемоги">В</th><th title="Нічиї">Н</th><th title="Поразки">П</th><th title="М'ячі забито—пропущено">М'ячі</th><th title="Різниця м'ячів">+/−</th><th title="Очки">О</th><th>Форма</th>
-            </tr></thead>
-            <tbody id="standings"></tbody>
-          </table>
-        </div>
-        <div class="empty" id="standings-empty">Поки немає гравців. Зареєструйтесь праворуч, щоб потрапити в таблицю.</div>
+      <div class="banner" id="banner" hidden>
+        <span id="banner-text"></span>
+        <button type="button" id="banner-back">До поточного турніру</button>
+      </div>
+      <div class="col" id="tview"></div>
+      <div class="panel" id="archive-panel" hidden>
+        <h2>Архів турнірів</h2>
+        <ul id="archive"></ul>
       </div>
     </section>
 
@@ -138,8 +170,9 @@ ul{list-style:none;margin:0;padding:0}
 
       <div class="panel" id="match-panel">
         <h2>Внести результат</h2>
-        <div class="empty" id="need-login">Увійдіть або зареєструйтесь, щоб вносити результати.</div>
+        <div class="empty" id="form-msg"></div>
         <form class="row" id="match-form" novalidate hidden>
+          <div id="tie-row" hidden><label for="tie">Пара плей-оф</label><select id="tie"></select></div>
           <div class="vs">
             <div><label for="home" id="home-label">Господар</label><select id="home"></select></div>
             <div><label for="away" id="away-label">Гість</label><select id="away"></select></div>
@@ -149,11 +182,37 @@ ul{list-style:none;margin:0;padding:0}
             <div class="sep">:</div>
             <div><label for="ag">Голи</label><input id="ag" type="number" inputmode="numeric" min="0" max="99" step="1" placeholder="0"></div>
           </div>
+          <div id="pw-row" hidden><label for="pw">Нічия: переможець за пенальті</label><select id="pw"></select></div>
           <div class="err" id="form-err" role="alert"></div>
           <button class="primary" type="submit" id="save">Зберегти результат</button>
         </form>
-        <form class="add-player" id="player-form" novalidate hidden>
-          <div><label for="pname">Додати гравця без акаунта (адмін)</label><input id="pname" type="text" maxlength="24" placeholder="Нікнейм"></div>
+      </div>
+
+      <div class="panel" id="admin-panel" hidden>
+        <h2>Керування турніром</h2>
+        <div id="manage-box" class="manage" hidden></div>
+        <form class="row" id="create-form" novalidate hidden>
+          <div><label for="tname">Назва турніру</label><input id="tname" type="text" maxlength="40" placeholder="Зимовий кубок"></div>
+          <div><label for="tformat">Формат</label>
+            <select id="tformat">
+              <option value="league">Ліга (усі з усіма)</option>
+              <option value="groups">Групи + плей-оф</option>
+              <option value="playoff">Плей-оф (на вибування)</option>
+            </select></div>
+          <div class="vs" id="groups-opts" hidden>
+            <div><label for="gcount">Кількість груп</label><input id="gcount" type="number" min="2" max="8" value="2" inputmode="numeric"></div>
+            <div><label for="gadv">Виходять з групи</label><select id="gadv"><option value="1">1 гравець</option><option value="2" selected>2 гравці</option></select></div>
+          </div>
+          <div id="legs-opts" hidden><label for="tlegs">Матчів у парі плей-оф</label>
+            <select id="tlegs"><option value="1">Один матч</option><option value="2">Два (вдома й у гостях)</option></select></div>
+          <div><label>Учасники</label>
+            <div class="plist" id="plist"></div>
+            <div class="mini"><button type="button" class="ghost" id="pall">Усі</button><button type="button" class="ghost" id="pnone">Нікого</button></div></div>
+          <div class="err" id="create-err" role="alert"></div>
+          <button class="primary" type="submit" id="tcreate">Створити турнір</button>
+        </form>
+        <form class="add-player" id="player-form" novalidate>
+          <div><label for="pname">Додати гравця без акаунта</label><input id="pname" type="text" maxlength="24" placeholder="Нікнейм"></div>
           <button type="submit" style="align-self:end" id="padd">Додати</button>
         </form>
       </div>
@@ -167,143 +226,390 @@ ul{list-style:none;margin:0;padding:0}
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
-
 <script>
 (function(){
   var $ = function(id){return document.getElementById(id)};
-  var players = [], matches = [], me = null, mode = "login";
+  var players = [], me = null, active = null, archive = [], viewing = null, mode = "login";
+  var FMT = {league:"Ліга", groups:"Групи + плей-оф", playoff:"Плей-оф"};
+  var STAGE = {league:"Ліга", groups:"Груповий етап", playoff:"Плей-оф"};
 
   function toast(msg){
     var t = $("toast"); t.textContent = msg; t.classList.add("show");
-    clearTimeout(toast._t); toast._t = setTimeout(function(){t.classList.remove("show")}, 2400);
+    clearTimeout(toast._t); toast._t = setTimeout(function(){t.classList.remove("show")}, 2600);
   }
   function el(tag, cls, text){ var e = document.createElement(tag); if(cls) e.className = cls; if(text != null) e.textContent = text; return e; }
-  function nameOf(id){ for(var i=0;i<players.length;i++) if(players[i].id===id) return players[i].name; return null; }
+  function pname(id){ for(var i=0;i<players.length;i++) if(players[i].id===id) return players[i].name; return "?"; }
   function isAdmin(){ return !!me && me.role==="admin"; }
+  function cur(){ return viewing || active; }
 
   function api(method, url, body){
-    return fetch(url, {method:method, headers:{"Content-Type":"application/json"}, body: body ? JSON.stringify(body) : undefined}).then(function(r){
+    return fetch(url, {method:method, headers:{"Content-Type":"application/json"}, body: body ? JSON.stringify(body) : undefined}).catch(function(){
+      throw new Error(location.protocol==="file:" ? "Сторінку відкрито як файл. Запустіть сервер (node server.js) і відкрийте http://localhost:3000" : "Немає зв'язку із сервером. Перевірте інтернет і оновіть сторінку.");
+    }).then(function(r){
       return r.json().catch(function(){return {}}).then(function(j){ if(!r.ok){ var e = new Error(j.error || "Помилка"); e.status = r.status; throw e; } return j; });
     });
   }
-
-  function computeStandings(){
-    var map = {};
-    players.forEach(function(p){ map[p.id] = {id:p.id, name:p.name, p:0, w:0, d:0, l:0, gf:0, ga:0, pts:0, form:[]}; });
-    matches.slice().sort(function(a,b){return a.at-b.at}).forEach(function(m){
-      var h = map[m.home], a = map[m.away]; if(!h || !a) return;
-      h.p++; a.p++; h.gf+=m.hg; h.ga+=m.ag; a.gf+=m.ag; a.ga+=m.hg;
-      if(m.hg>m.ag){h.w++;a.l++;h.pts+=3;h.form.push("W");a.form.push("L")}
-      else if(m.hg<m.ag){a.w++;h.l++;a.pts+=3;a.form.push("W");h.form.push("L")}
-      else{h.d++;a.d++;h.pts++;a.pts++;h.form.push("D");a.form.push("D")}
+  var confirmId = null;
+  function twoStep(btn, id, label, action){
+    btn.addEventListener("click", function(){
+      if(confirmId !== id){ confirmId = id; btn.textContent = "Точно?"; setTimeout(function(){ if(confirmId===id){confirmId=null; btn.textContent=label;} },3000); return; }
+      confirmId = null; btn.disabled = true;
+      action().catch(function(e){ btn.disabled = false; btn.textContent = label; toast(e.message); });
     });
-    var rows = Object.keys(map).map(function(k){return map[k]});
-    rows.sort(function(x,y){ return (y.pts-x.pts) || ((y.gf-y.ga)-(x.gf-x.ga)) || (y.gf-x.gf) || x.name.localeCompare(y.name,"uk"); });
-    return rows;
   }
+
+  /* ---------- tables ---------- */
   var LETTER = {W:"В", D:"Н", L:"П"};
-  function renderStandings(){
-    var body = $("standings"); body.textContent = "";
-    var rows = computeStandings();
-    $("standings-empty").hidden = rows.length > 0;
-    rows.forEach(function(r, i){
+  function tableEl(rows, hlId){
+    var wrap = el("div","scroll"), tb = el("table"), thead = el("thead"), hr = el("tr");
+    [["#",""],["Гравець","l"],["М","","Матчі"],["В","","Перемоги"],["Н","","Нічиї"],["П","","Поразки"],["М'ячі","","Забито:пропущено"],["+/−","","Різниця м'ячів"],["О","","Очки"],["Форма",""]].forEach(function(h){
+      var th = el("th",h[1],h[0]); if(h[2]) th.title = h[2]; hr.appendChild(th);
+    });
+    thead.appendChild(hr); tb.appendChild(thead);
+    var body = el("tbody");
+    rows.forEach(function(r,i){
       var tr = el("tr", i===0 && r.p>0 ? "lead" : "");
       tr.appendChild(el("td","pos",String(i+1)));
       var nm = el("td","name",r.name);
-      if(me && me.playerId===r.id){ nm.appendChild(el("small","", " (ви)")); nm.lastChild.style.color="var(--muted)"; nm.lastChild.style.fontWeight="400"; }
-      if(isAdmin() && r.p===0){
-        var x = el("button","ghost","×"); x.type="button"; x.title="Видалити гравця";
-        x.addEventListener("click", function(){ api("DELETE","/api/players/"+r.id).then(refresh).catch(function(e){toast(e.message)}); });
-        nm.appendChild(x);
-      }
+      if(hlId && hlId===r.id){ var s = el("span","",""); s.textContent = " (ви)"; s.style.color="var(--muted)"; s.style.fontWeight="400"; nm.appendChild(s); }
       tr.appendChild(nm);
       [r.p,r.w,r.d,r.l].forEach(function(v){tr.appendChild(el("td","",String(v)))});
       tr.appendChild(el("td","",r.gf+":"+r.ga));
       var gd = r.gf-r.ga;
       tr.appendChild(el("td","",(gd>0?"+":gd<0?"−":"")+Math.abs(gd)));
       tr.appendChild(el("td","pts",String(r.pts)));
-      var f = el("td"); var box = el("div","form");
+      var f = el("td"), box = el("div","form");
       r.form.slice(-5).forEach(function(x){ var d = el("span","dot "+x,LETTER[x]); d.title = {W:"Перемога",D:"Нічия",L:"Поразка"}[x]; box.appendChild(d); });
-      f.appendChild(box); tr.appendChild(f);
-      body.appendChild(tr);
+      f.appendChild(box); tr.appendChild(f); body.appendChild(tr);
     });
-    $("n-players").textContent = players.length;
-    $("n-matches").textContent = matches.length;
+    tb.appendChild(body); wrap.appendChild(tb);
+    return wrap;
   }
 
-  var armed = null;
-  function fmtDate(ms){ try{ return new Date(ms).toLocaleString("uk-UA",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}); }catch(e){ return ""; } }
+  /* ---------- bracket ---------- */
+  function sideEl(v, tie, id, isWinner, nameStr, otherId){
+    var wait = !id;
+    var row = el("div","side"+(isWinner?" win":"")+(wait?" wait":""));
+    var label = id ? nameStr : (tie.bye ? "—" : "Очікується");
+    row.appendChild(el("span","n",label));
+    var goals = tie.matches.map(function(m){ return String(m.home===id ? m.hg : m.ag); });
+    var sc = goals.join(" · ");
+    if(v.legs===2 && tie.matches.length===2 && id){
+      var agg = 0; tie.matches.forEach(function(m){ agg += (m.home===id ? m.hg : m.ag); });
+      sc += "  = " + agg;
+    }
+    row.appendChild(el("span","sc",sc));
+    return row;
+  }
+  function bracketEl(v){
+    var scroll = el("div","scroll"), br = el("div","bracket");
+    v.rounds.forEach(function(rd){
+      var col = el("div","round"); col.appendChild(el("h3","",rd.name));
+      rd.ties.forEach(function(tie){
+        var card = el("div","tie");
+        card.appendChild(sideEl(v, tie, tie.a, tie.winner && tie.winner===tie.a, tie.aName, tie.b));
+        card.appendChild(sideEl(v, tie, tie.b, tie.winner && tie.winner===tie.b, tie.bName, tie.a));
+        var note = null, last = tie.matches[tie.matches.length-1];
+        if(tie.bye && tie.winner) note = "Проходить далі без гри";
+        else if(tie.winner && last && last.pw) note = "Переможець за пенальті";
+        else if(tie.nextLeg!==null && v.legs===2 && tie.a && tie.b) note = "Матч " + (tie.nextLeg+1) + " з 2";
+        if(note) card.appendChild(el("div","note",note));
+        col.appendChild(card);
+      });
+      br.appendChild(col);
+    });
+    scroll.appendChild(br);
+    return scroll;
+  }
+
+  /* ---------- main view ---------- */
+  function renderMain(){
+    var v = cur(), box = $("tview"); box.textContent = "";
+    $("banner").hidden = !viewing;
+    if(viewing) $("banner-text").textContent = "Архівний турнір: " + viewing.name;
+    if(!v){
+      var p = el("div","panel");
+      p.appendChild(el("h2","","Турнір ще не створено"));
+      p.appendChild(el("div","empty", isAdmin() ? "Створіть турнір у блоці «Керування турніром» праворуч: оберіть формат і учасників." : "Організатор ще не запустив турнір. Зареєструйтесь, щоб потрапити до списку гравців."));
+      box.appendChild(p); return;
+    }
+    var head = el("div","panel thead");
+    head.appendChild(el("h2","",v.name));
+    head.appendChild(el("span","badge on",FMT[v.format]));
+    head.appendChild(el("span","badge", v.status==="archived" ? "Завершено" : (v.champion ? "Завершено" : STAGE[v.stage])));
+    if(v.format!=="league") head.appendChild(el("span","badge", v.legs===2 ? "Плей-оф: 2 матчі" : "Плей-оф: 1 матч"));
+    head.appendChild(el("span","badge", v.players.length+" учасників"));
+    box.appendChild(head);
+
+    var myPid = me && me.playerId;
+    if(v.champion){ var c = el("div","panel"); c.appendChild(el("div","champ","Чемпіон: "+v.champion.name)); box.appendChild(c); }
+    if(v.rounds){
+      var bp = el("div","panel"); bp.appendChild(el("h2","","Плей-оф")); bp.appendChild(bracketEl(v)); box.appendChild(bp);
+    }
+    if(v.format==="league"){
+      var lp = el("div","panel"); lp.appendChild(el("h2","","Турнірна таблиця"));
+      if(v.table.length) lp.appendChild(tableEl(v.table, myPid)); else lp.appendChild(el("div","empty","У турнірі немає гравців."));
+      box.appendChild(lp);
+    }
+    if(v.format==="groups"){
+      var gg = el("div","groups-grid");
+      v.groups.forEach(function(g){
+        var gp = el("div","panel"); gp.appendChild(el("h2","",g.name)); gp.appendChild(tableEl(g.table, myPid));
+        if(v.stage==="groups") gp.appendChild(el("div","empty", "Виходять далі: "+v.advance));
+        gg.appendChild(gp);
+      });
+      box.appendChild(gg);
+    }
+  }
+
+  var NOMATCH = "Матчів ще немає. Перший результат з'явиться тут.";
   function renderMatches(){
-    var ul = $("matches"); ul.textContent = "";
-    var list = matches.slice().sort(function(a,b){return b.at-a.at}).slice(0,30);
+    var v = cur(), ul = $("matches"); ul.textContent = "";
+    var list = v ? v.matches.slice().sort(function(a,b){return b.at-a.at}).slice(0,30) : [];
     $("matches-empty").hidden = list.length > 0;
+    $("n-players").textContent = players.length;
+    $("n-matches").textContent = v ? v.matches.length : 0;
+    var groupOf = {};
+    if(v && v.groups) v.groups.forEach(function(g){ g.players.forEach(function(id){ groupOf[id] = g.name; }); });
     list.forEach(function(m){
-      var h = nameOf(m.home), a = nameOf(m.away); if(h==null || a==null) return;
-      var li = el("li","match");
-      var t = el("div","teams");
-      t.appendChild(el("span","h",h)); t.appendChild(el("span","sc",m.hg+":"+m.ag)); t.appendChild(el("span","a",a));
+      var li = el("li","match"), t = el("div","teams");
+      t.appendChild(el("span","h",pname(m.home))); t.appendChild(el("span","sc",m.hg+":"+m.ag)); t.appendChild(el("span","a",pname(m.away)));
       li.appendChild(t);
-      if(me && (isAdmin() || m.by===me.id)){
+      var canDel = v && v.status==="active" && me && (m.stage==="playoff" ? isAdmin() : (isAdmin() || m.by===me.id));
+      if(canDel){
         var b = el("button","ghost","Видалити"); b.type = "button";
-        b.addEventListener("click", function(){
-          if(armed !== m.id){ armed = m.id; b.textContent = "Точно?"; setTimeout(function(){ if(armed===m.id){armed=null; b.textContent="Видалити";} },3000); return; }
-          armed = null; b.disabled = true;
-          api("DELETE","/api/matches/"+m.id).then(function(){toast("Матч видалено"); refresh();}).catch(function(e){b.disabled=false;toast(e.message)});
-        });
+        twoStep(b, m.id, "Видалити", function(){ return api("DELETE","/api/matches/"+m.id).then(function(){toast("Матч видалено"); return refresh(true);}); });
         li.appendChild(b);
       }
-      li.appendChild(el("div","when",fmtDate(m.at)));
+      var when = fmtDate(m.at);
+      var info = el("div","when",when);
+      var tag = m.stage==="playoff" ? "Плей-оф" : m.stage==="group" ? (groupOf[m.home]||"Група") : "";
+      if(tag) info.appendChild(el("span","tag",tag));
+      if(m.pw) info.appendChild(el("span","tag","пен.: "+pname(m.pw)));
+      li.appendChild(info); ul.appendChild(li);
+    });
+  }
+  function fmtDate(ms){ try{ return new Date(ms).toLocaleString("uk-UA",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"}); }catch(e){ return ""; } }
+
+  function renderArchive(){
+    var ul = $("archive"); ul.textContent = "";
+    $("archive-panel").hidden = archive.length === 0;
+    archive.forEach(function(a){
+      var li = el("li","arch");
+      li.appendChild(el("div","t",a.name));
+      li.appendChild(el("div","s", FMT[a.format]+" · "+a.players+" учасн."+(a.champion ? " · переможець: "+a.champion : "")+" · "+fmtDate(a.at)));
+      var b = el("button","", "Відкрити"); b.type = "button";
+      b.addEventListener("click", function(){
+        api("GET","/api/tournaments/"+a.id).then(function(v){ viewing = v; renderAll(); window.scrollTo({top:0,behavior:"smooth"}); }).catch(function(e){ toast(e.message); });
+      });
+      li.appendChild(b);
+      if(isAdmin()){
+        var d = el("button","ghost","Видалити"); d.type = "button"; d.style.gridColumn = "2"; d.style.gridRow = "auto";
+        twoStep(d, "arch"+a.id, "Видалити", function(){ return api("DELETE","/api/tournaments/"+a.id).then(function(){ toast("Турнір видалено"); return refresh(true); }); });
+        li.appendChild(d);
+      }
       ul.appendChild(li);
     });
   }
 
-  function fillSelect(sel, skipId){
+  /* ---------- match form ---------- */
+  function fillSelect(sel, list, keep){
     var cur = sel.value; sel.textContent = "";
     var ph = el("option","","Оберіть гравця"); ph.value = ""; sel.appendChild(ph);
-    players.slice().sort(function(a,b){return a.name.localeCompare(b.name,"uk")}).forEach(function(p){
-      if(p.id===skipId) return;
-      var o = el("option","",p.name); o.value = p.id; sel.appendChild(o);
-    });
-    if(cur && nameOf(cur)!=null && cur!==skipId) sel.value = cur;
+    list.slice().sort(function(a,b){return a.name.localeCompare(b.name,"uk")}).forEach(function(p){ var o = el("option","",p.name); o.value = p.id; sel.appendChild(o); });
+    if(keep!==false && cur && list.some(function(p){return p.id===cur})) sel.value = cur;
   }
+  function openTies(t){
+    if(!t.rounds) return [];
+    var out = [], mine = me && me.playerId;
+    t.rounds.forEach(function(rd){ rd.ties.forEach(function(tie){
+      if(tie.a && tie.b && !tie.bye && !tie.winner && (isAdmin() || tie.a===mine || tie.b===mine)) out.push({rd:rd.name, tie:tie});
+    }); });
+    return out;
+  }
+  function groupMates(t, id){
+    if(!t.groups) return [];
+    for(var i=0;i<t.groups.length;i++) if(t.groups[i].players.indexOf(id)>=0) return t.groups[i].players.filter(function(x){return x!==id});
+    return [];
+  }
+  function playersOf(t, ids){ return t.players.filter(function(p){ return ids.indexOf(p.id)>=0; }); }
+
+  var tieIndex = {};
+  function setTieSides(){
+    var t = active, tie = tieIndex[$("tie").value];
+    var hs = $("home"), as = $("away");
+    if(!tie){ hs.textContent = ""; as.textContent = ""; $("pw-row").hidden = true; return; }
+    var leg = tie.tie.matches.length, A = tie.tie.a, B = tie.tie.b;
+    var home = (t.legs===2 && leg===1) ? B : A, away = home===A ? B : A;
+    [[hs,home],[as,away]].forEach(function(x){ x[0].textContent = ""; var o = el("option","",pname(x[1])); o.value = x[1]; x[0].appendChild(o); });
+    hs.disabled = true; as.disabled = true;
+    updatePw();
+  }
+  function updatePw(){
+    var t = active; if(!t || t.stage!=="playoff"){ $("pw-row").hidden = true; return; }
+    var tie = tieIndex[$("tie").value]; if(!tie){ $("pw-row").hidden = true; return; }
+    var hg = Number($("hg").value), ag = Number($("ag").value);
+    var hs = $("hg").value!=="" && $("ag").value!=="";
+    var leg = tie.tie.matches.length, A = tie.tie.a, home = $("home").value;
+    var need = false;
+    if(hs && leg+1 >= t.legs){
+      var ga = 0, gb = 0;
+      tie.tie.matches.forEach(function(m){ if(m.home===A){ga+=m.hg;gb+=m.ag}else{ga+=m.ag;gb+=m.hg} });
+      if(home===A){ga+=hg;gb+=ag}else{ga+=ag;gb+=hg}
+      need = ga===gb;
+    }
+    $("pw-row").hidden = !need;
+    if(need){
+      var sel = $("pw"), c = sel.value; sel.textContent = "";
+      [$("home").value, $("away").value].forEach(function(id){ var o = el("option","",pname(id)); o.value = id; sel.appendChild(o); });
+      if(c) sel.value = c;
+    }
+  }
+
   function renderForms(){
-    var logged = !!me;
-    $("need-login").hidden = logged;
-    $("match-form").hidden = !logged;
-    $("player-form").hidden = !isAdmin();
-    if(!logged) return;
-    var playerMode = !isAdmin() && me.playerId;
+    var t = active, form = $("match-form"), msg = $("form-msg");
+    var mine = me && me.playerId, playerMode = me && !isAdmin();
+    var text = "";
+    if(!me) text = "Увійдіть або зареєструйтесь, щоб вносити результати.";
+    else if(!t) text = "Немає активного турніру.";
+    else if(t.champion) text = "Турнір завершено. Результати більше не вносяться.";
+    else if(playerMode && (!mine || !t.players.some(function(p){return p.id===mine}))) text = "Ви не берете участі в поточному турнірі.";
+    var tiesList = [];
+    if(!text && t.stage==="playoff"){
+      tiesList = openTies(t);
+      if(!tiesList.length) text = playerMode ? "Зараз немає пар, у яких ви можете внести результат." : "Немає відкритих пар для внесення результату.";
+    }
+    msg.textContent = text; msg.hidden = !text; form.hidden = !!text;
+    if(text) return;
+    $("home").disabled = false; $("away").disabled = false;
+    var homeSel = $("home"), awaySel = $("away");
+    $("tie-row").hidden = t.stage!=="playoff";
+    $("pw-row").hidden = true;
+    if(t.stage==="playoff"){
+      tieIndex = {};
+      var ts = $("tie"), prev = ts.value; ts.textContent = "";
+      tiesList.forEach(function(x){
+        tieIndex[x.tie.id] = x;
+        var o = el("option","", x.rd+": "+pname(x.tie.a)+" — "+pname(x.tie.b)+(t.legs===2 ? " (матч "+(x.tie.matches.length+1)+")" : "")); o.value = x.tie.id; ts.appendChild(o);
+      });
+      if(prev && tieIndex[prev]) ts.value = prev;
+      $("home-label").textContent = "Господар"; $("away-label").textContent = "Гість";
+      setTieSides();
+      return;
+    }
     if(playerMode){
-      fillSelect($("home")); $("home").value = me.playerId; $("home").disabled = true;
-      fillSelect($("away"), me.playerId);
+      fillSelect(homeSel, t.players, false); homeSel.value = mine; homeSel.disabled = true;
+      var pool = t.stage==="groups" ? playersOf(t, groupMates(t, mine)) : t.players.filter(function(p){return p.id!==mine});
+      fillSelect(awaySel, pool);
       $("home-label").textContent = "Ви"; $("away-label").textContent = "Суперник";
     } else {
-      $("home").disabled = false;
-      fillSelect($("home")); fillSelect($("away"));
+      fillSelect(homeSel, t.players);
+      refillAway();
       $("home-label").textContent = "Господар"; $("away-label").textContent = "Гість";
     }
   }
+  function refillAway(){
+    var t = active; if(!t || t.stage==="playoff") return;
+    var h = $("home").value, pool = t.players.filter(function(p){return p.id!==h});
+    if(t.stage==="groups" && h) pool = playersOf(t, groupMates(t, h));
+    fillSelect($("away"), pool);
+  }
+  $("home").addEventListener("change", function(){ if(isAdmin()) refillAway(); });
+  $("tie").addEventListener("change", setTieSides);
+  $("hg").addEventListener("input", updatePw); $("ag").addEventListener("input", updatePw);
+
+  /* ---------- admin panel ---------- */
+  var chosen = {}, plistKey = "";
+  function renderPlist(){
+    var key = players.map(function(p){return p.id}).join(",");
+    if(key === plistKey) return; plistKey = key;
+    var box = $("plist"); box.textContent = "";
+    var first = Object.keys(chosen).length === 0;
+    players.slice().sort(function(a,b){return a.name.localeCompare(b.name,"uk")}).forEach(function(p){
+      if(first && chosen[p.id]===undefined) chosen[p.id] = true;
+      var lb = el("label"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!chosen[p.id];
+      cb.addEventListener("change", function(){ chosen[p.id] = cb.checked; });
+      lb.appendChild(cb); lb.appendChild(el("span","",p.name)); box.appendChild(lb);
+    });
+  }
+  function setAll(v){ players.forEach(function(p){ chosen[p.id] = v; }); plistKey = ""; renderPlist(); }
+  $("pall").addEventListener("click", function(){ setAll(true); });
+  $("pnone").addEventListener("click", function(){ setAll(false); });
+  function syncFormatOpts(){
+    var f = $("tformat").value;
+    $("groups-opts").hidden = f!=="groups"; $("legs-opts").hidden = f==="league";
+  }
+  $("tformat").addEventListener("change", syncFormatOpts);
+
+  function renderAdmin(){
+    $("admin-panel").hidden = !isAdmin();
+    if(!isAdmin()) return;
+    var t = active, mb = $("manage-box");
+    $("create-form").hidden = !!t; mb.hidden = !t;
+    if(!t){ renderPlist(); syncFormatOpts(); return; }
+    mb.textContent = "";
+    var line = el("div","pairline", t.name+": "+FMT[t.format]+(t.champion ? ", завершено" : ", "+STAGE[t.stage].toLowerCase()));
+    mb.appendChild(line);
+    if(t.format==="groups" && t.stage==="groups"){
+      mb.appendChild(el("p","","Коли групові матчі зіграно, запустіть плей-оф. До нього потрапляє "+t.advance+" з кожної групи."));
+      var sp = el("button","primary","Розпочати плей-оф"); sp.type = "button";
+      twoStep(sp, "sp", "Розпочати плей-оф", function(){ return api("POST","/api/tournaments/"+t.id+"/start-playoff").then(function(){ toast("Плей-оф розпочато"); return refresh(true); }); });
+      sp.addEventListener("click", function(){ if(confirmId==="sp") sp.textContent = "Підтвердити: групи закриються"; });
+      mb.appendChild(sp);
+    }
+    if(t.format==="league"){
+      var inT = {}; t.players.forEach(function(p){ inT[p.id] = true; });
+      var rest = players.filter(function(p){ return !inT[p.id]; });
+      if(rest.length){
+        var row = el("div","add-player"); row.style.margin = "0"; row.style.padding = "0"; row.style.border = "0";
+        var d = el("div"); d.appendChild(el("label","","Додати в лігу")); d.lastChild.setAttribute("for","addsel");
+        var sel = el("select"); sel.id = "addsel";
+        var ph = el("option","","Оберіть гравця"); ph.value = ""; sel.appendChild(ph);
+        rest.forEach(function(p){ var o = el("option","",p.name); o.value = p.id; sel.appendChild(o); });
+        d.appendChild(sel); row.appendChild(d);
+        var ab = el("button","","Додати"); ab.type = "button"; ab.style.alignSelf = "end";
+        ab.addEventListener("click", function(){ if(!sel.value) return; api("POST","/api/tournaments/"+t.id+"/players",{playerId:sel.value}).then(function(){ toast("Гравця додано до ліги"); return refresh(true); }).catch(function(e){ toast(e.message); }); });
+        row.appendChild(ab); mb.appendChild(row);
+      }
+    }
+    var arch = el("button","", t.champion ? "Зберегти в архів" : "Завершити турнір"); arch.type = "button";
+    twoStep(arch, "arch", arch.textContent, function(){ return api("POST","/api/tournaments/"+t.id+"/archive").then(function(){ toast("Турнір збережено в архіві"); viewing = null; return refresh(true); }); });
+    mb.appendChild(el("p","","Завершений турнір переходить в архів зі своїми результатами, і можна створити новий."));
+    mb.appendChild(arch);
+  }
+  $("create-form").addEventListener("submit", function(e){
+    e.preventDefault();
+    var err = $("create-err"); err.textContent = "";
+    var ids = players.filter(function(p){return chosen[p.id]}).map(function(p){return p.id});
+    var fmt = $("tformat").value;
+    var body = {name:$("tname").value.trim(), format:fmt, players:ids, legs:Number($("tlegs").value), groupCount:Number($("gcount").value), advance:Number($("gadv").value)};
+    var btn = $("tcreate"); btn.disabled = true;
+    api("POST","/api/tournaments",body).then(function(){ $("tname").value = ""; toast("Турнір створено"); viewing = null; return refresh(true); })
+      .catch(function(e){ err.textContent = e.message; }).then(function(){ btn.disabled = false; });
+  });
+  $("banner-back").addEventListener("click", function(){ viewing = null; renderAll(); });
+
   function renderAuth(){
     $("auth-out").hidden = !!me; $("auth-in").hidden = !me;
     if(me){
       var line = $("me-line"); line.textContent = "@"+me.username;
-      line.appendChild(el("small","", isAdmin() ? "Головний адмін: можна видаляти будь-які матчі й гравців" : "Ваш акаунт у лізі"));
+      line.appendChild(el("small","", isAdmin() ? "Головний адмін: керує турнірами, може видаляти матчі й гравців" : "Ваш акаунт у лізі"));
     }
   }
-  function renderAll(){ renderAuth(); renderStandings(); renderMatches(); renderForms(); }
+  function renderAll(){ renderAuth(); renderMain(); renderMatches(); renderArchive(); renderForms(); renderAdmin(); }
 
   var last = "";
-  function refresh(){
+  function refresh(force){
     return fetch("/api/state",{cache:"no-store"}).then(function(r){return r.json()}).then(function(s){
       $("status").textContent = "";
       var key = JSON.stringify(s);
-      if(key === last) return; last = key;
-      players = s.players || []; matches = s.matches || []; me = s.me || null;
+      if(key === last && !force) return; last = key;
+      players = s.players || []; me = s.me || null; active = s.active || null; archive = s.archive || [];
       renderAll();
-    }).catch(function(){ $("status").textContent = "Немає зв'язку із сервером. Дані можуть бути застарілими."; });
+    }).catch(function(){ if(location.protocol!=="file:") $("status").textContent = "Немає зв'язку із сервером. Дані можуть бути застарілими."; });
   }
 
-  /* --- auth --- */
+  /* ---------- auth ---------- */
   function setMode(m){
     mode = m;
     $("tab-login").classList.toggle("on", m==="login"); $("tab-reg").classList.toggle("on", m==="reg");
@@ -320,28 +626,29 @@ ul{list-style:none;margin:0;padding:0}
     if(!u || !pw){ err.textContent = "Введіть нікнейм і пароль."; return; }
     var btn = $("asubmit"); btn.disabled = true;
     api("POST", mode==="login" ? "/api/login" : "/api/register", {username:u, password:pw})
-      .then(function(){ $("ap").value = ""; last = ""; toast(mode==="login" ? "Ви увійшли" : "Акаунт створено"); return refresh(); })
+      .then(function(){ $("ap").value = ""; toast(mode==="login" ? "Ви увійшли" : "Акаунт створено"); return refresh(true); })
       .catch(function(e){ err.textContent = e.message; })
       .then(function(){ btn.disabled = false; });
   });
-  $("logout").addEventListener("click", function(){
-    api("POST","/api/logout").then(function(){ last = ""; return refresh(); });
-  });
+  $("logout").addEventListener("click", function(){ api("POST","/api/logout").then(function(){ return refresh(true); }); });
 
-  /* --- forms --- */
+  /* ---------- forms ---------- */
   $("match-form").addEventListener("submit", function(e){
     e.preventDefault();
     var err = $("form-err"); err.textContent = "";
+    var t = active; if(!t) return;
     var home = $("home").value, away = $("away").value;
     var hgRaw = $("hg").value.trim(), agRaw = $("ag").value.trim();
     if(!home || !away){ err.textContent = "Оберіть обох гравців."; return; }
     if(home === away){ err.textContent = "Гравець не може грати сам із собою."; return; }
     var hg = Number(hgRaw), ag = Number(agRaw);
     if(hgRaw==="" || agRaw==="" || !Number.isInteger(hg) || !Number.isInteger(ag) || hg<0 || ag<0 || hg>99 || ag>99){ err.textContent = "Введіть рахунок цілими числами від 0 до 99."; return; }
+    var body = {home:home, away:away, hg:hg, ag:ag};
+    if(t.stage==="playoff"){ body.tie = $("tie").value; if(!$("pw-row").hidden) body.pw = $("pw").value; }
     var btn = $("save"); btn.disabled = true;
-    api("POST","/api/matches",{home:home,away:away,hg:hg,ag:ag})
-      .then(function(){ $("hg").value=""; $("ag").value=""; toast(nameOf(home)+" "+hg+":"+ag+" "+nameOf(away)+" збережено"); return refresh(); })
-      .catch(function(e){ err.textContent = e.message; if(e.status===401){ last=""; refresh(); } })
+    api("POST","/api/matches",body)
+      .then(function(){ $("hg").value=""; $("ag").value=""; toast(pname(home)+" "+hg+":"+ag+" "+pname(away)+" збережено"); return refresh(true); })
+      .catch(function(e){ err.textContent = e.message; })
       .then(function(){ btn.disabled = false; });
   });
   $("player-form").addEventListener("submit", function(e){
@@ -350,13 +657,14 @@ ul{list-style:none;margin:0;padding:0}
     if(!name) return;
     var btn = $("padd"); btn.disabled = true;
     api("POST","/api/players",{name:name})
-      .then(function(){ inp.value=""; toast("Гравця «"+name+"» додано"); return refresh(); })
+      .then(function(){ inp.value=""; toast("Гравця «"+name+"» додано"); return refresh(true); })
       .catch(function(e){ toast(e.message); })
       .then(function(){ btn.disabled = false; });
   });
 
-  refresh();
-  setInterval(function(){ if(!document.hidden) refresh(); }, 10000);
+  if(location.protocol==="file:") $("status").textContent = "Сторінку відкрито як файл, тому сервер недоступний. Запустіть node server.js і відкрийте http://localhost:3000";
+  else refresh();
+  setInterval(function(){ if(!document.hidden && !document.activeElement.matches("input,select,textarea")) refresh(); }, 10000);
   document.addEventListener("visibilitychange", function(){ if(!document.hidden) refresh(); });
 })();
 </script>
